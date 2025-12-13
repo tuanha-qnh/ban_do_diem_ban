@@ -9,7 +9,15 @@
   <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,600,1,0"/>
   <style>
-    :root{--red:#e53935;--green:#43a047;--orange:#fb8c00;--blue:#1e88e5}
+    /* --- ĐỊNH NGHĨA 4 MÀU CHÍNH --- */
+    :root{
+      --red:#d32f2f;      /* Đỏ đậm cho Bán lẻ */
+      --green:#2e7d32;    /* Xanh lá cho Ủy quyền */
+      --orange:#f57c00;   /* Cam cho TGDD */
+      --purple:#7b1fa2;   /* Tím cho Gara */
+      --blue:#1976d2;     /* Mặc định backup */
+    }
+    
     body{font-family:Arial, sans-serif;margin:0}
     #map{height:800px;width:100%}
     .controls{padding:10px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
@@ -18,10 +26,31 @@
     .controls button{cursor:pointer;border:1px solid #ccc;background:#fff}
     .muted{color:#666;font-size:12px}
     .leaflet-tooltip{background:#fff;border:1px solid #ccc;padding:5px;font-size:12px;white-space:nowrap}
-    .marker-store{--bg:var(--blue);position:relative;width:34px;height:34px;border-radius:50%;background:var(--bg);color:#fff;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.25);display:grid;place-items:center;line-height:1}
+    
+    .marker-store{--bg:var(--red); position:relative;width:34px;height:34px;border-radius:50%;background:var(--bg);color:#fff;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.25);display:grid;place-items:center;line-height:1}
     .marker-store::after{content:"";position:absolute;bottom:-7px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:9px solid var(--bg);filter:drop-shadow(0 2px 2px rgba(0,0,0,.25))}
-    .marker-store.is-red{--bg:var(--red)}.marker-store.is-green{--bg:var(--green)}.marker-store.is-orange{--bg:var(--orange)}.marker-store.is-blue{--bg:var(--blue)}
+    
+    /* --- CÁC CLASS MÀU --- */
+    .marker-store.is-red{--bg:var(--red)}
+    .marker-store.is-green{--bg:var(--green)}
+    .marker-store.is-orange{--bg:var(--orange)}
+    .marker-store.is-purple{--bg:var(--purple)}
+
     .material-symbols-rounded{font-variation-settings:'FILL' 1,'wght' 600,'GRAD' 0,'opsz' 24;font-size:20px;line-height:1}
+
+    /* --- STYLE BẢNG CHÚ THÍCH (LEGEND) --- */
+    .legend {
+      background: white;
+      padding: 12px;
+      line-height: 1.6;
+      color: #333;
+      border-radius: 4px;
+      box-shadow: 0 0 15px rgba(0,0,0,0.2);
+      min-width: 150px;
+    }
+    .legend h4 { margin: 0 0 8px; font-size: 14px; font-weight: bold; border-bottom: 1px solid #eee; padding-bottom: 5px;}
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 4px; }
+    .legend-icon { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
   </style>
 </head>
 <body>
@@ -43,6 +72,7 @@
       <option value="Chuỗi TGDD">Chuỗi TGDD</option>
       <option value="Điểm bán lẻ">Điểm bán lẻ</option>
       <option value="Điểm ủy quyền">Điểm ủy quyền</option>
+      <option value="Gara ô tô">Gara ô tô</option>
     </select>
 
     <label for="unitFilter">Đơn vị</label>
@@ -58,7 +88,7 @@
   <div id="map"></div>
 
   <script>
-    /* ========= LINK GOOGLE SHEET MẶC ĐỊNH (đã nhúng) ========= */
+    /* ========= LINK GOOGLE SHEET MẶC ĐỊNH ========= */
     const DEFAULT_SHEET_URL =
       'https://docs.google.com/spreadsheets/d/1vVKro7DHf2FDZ7QN4fFTcnnjgpJZWnyAXjz4OtidebA/edit?gid=319012971#gid=319012971';
 
@@ -68,19 +98,60 @@
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     }).addTo(map);
 
+    /* --- CẬP NHẬT: Bảng chú thích (Legend) MỚI --- */
+    const legend = L.control({position: 'bottomright'});
+
+    legend.onAdd = function (map) {
+      const div = L.DomUtil.create('div', 'legend');
+      div.innerHTML = `
+        <h4>Chú thích</h4>
+        <div class="legend-item"><span class="legend-icon" style="background:var(--purple)"></span> Gara ô tô</div>
+        <div class="legend-item"><span class="legend-icon" style="background:var(--green)"></span> Điểm ủy quyền</div>
+        <div class="legend-item"><span class="legend-icon" style="background:var(--orange)"></span> Chuỗi TGDĐ</div>
+        <div class="legend-item"><span class="legend-icon" style="background:var(--red)"></span> Điểm bán lẻ</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
     /* ================== Trạng thái ================== */
     let headerRow = [], data = [], markerLayer = null, labelsOn = true;
     let idxSanLuong = 12, idxDoanhThu = 13; // auto detect theo header
     let lastSheetUrl = '', reloadTimer = null;
 
     /* ================== Icon cửa hàng ================== */
-    function getStoreIconByColor(text){
-      const c = (text||'').toString().trim().toLowerCase();
-      let cls='is-blue';
-      if (c==='red'||c==='đỏ') cls='is-red';
-      else if (c==='green'||c==='xanh'||c==='xanh lá') cls='is-green';
-      else if (c==='orange'||c==='cam') cls='is-orange';
-      return L.divIcon({className:'',html:`<div class="marker-store ${cls}"><span class="material-symbols-rounded">storefront</span></div>`,iconSize:[34,42],iconAnchor:[17,41],popupAnchor:[0,-36]});
+    // CẬP NHẬT: Logic xác định màu dựa trên Loại điểm bán (Type)
+    function getStoreIcon(typeInput, colorInput){
+      const t = (typeInput||'').toString().trim().toLowerCase();
+      const c = (colorInput||'').toString().trim().toLowerCase();
+      
+      let cls = 'is-red'; // Mặc định là Đỏ (Bán lẻ)
+
+      // 1. Kiểm tra loại điểm bán (Ưu tiên cao nhất)
+      if (t.includes('gara')) {
+        cls = 'is-purple';
+      } else if (t.includes('ủy quyền') || t.includes('uy quyen')) {
+        cls = 'is-green';
+      } else if (t.includes('tgdd') || t.includes('thế giới di động')) {
+        cls = 'is-orange';
+      } else if (t.includes('bán lẻ') || t.includes('ban le')) {
+        cls = 'is-red';
+      }
+      // 2. Nếu loại không rõ ràng, kiểm tra cột Màu trong file Excel (Backup)
+      else {
+        if (c.includes('purple') || c.includes('tím')) cls='is-purple';
+        else if (c.includes('green') || c.includes('xanh')) cls='is-green';
+        else if (c.includes('orange') || c.includes('cam')) cls='is-orange';
+        else cls='is-red'; // Vẫn không tìm thấy thì về Đỏ
+      }
+
+      return L.divIcon({
+        className:'',
+        html:`<div class="marker-store ${cls}"><span class="material-symbols-rounded">storefront</span></div>`,
+        iconSize:[34,42],
+        iconAnchor:[17,41],
+        popupAnchor:[0,-36]
+      });
     }
 
     /* ================== Tiện ích ================== */
@@ -95,24 +166,18 @@
     /* ===== Helpers phân tích URL + build các URL tải ===== */
     function parseSheetInput(input){
       const s = String(input||'').trim();
-      // Publish link d/e/.../pub
       const isPublish = /\/spreadsheets\/d\/e\/.+\/pub/.test(s);
       let fileId = '', gid='0', resourcekey='';
-      // fileId + gid
       const mId = s.match(/\/spreadsheets\/d\/([A-Za-z0-9-_]+)/);
       if (mId) fileId = mId[1];
       const mg1 = s.match(/[?&]gid=(\d+)/), mg2 = s.match(/#gid=(\d+)/);
       gid = (mg1 && mg1[1]) || (mg2 && mg2[1]) || '0';
-      // resourcekey (nếu có)
       try { const u = new URL(s); resourcekey = u.searchParams.get('resourcekey') || ''; } catch(e){}
-      // Cho phép người dùng dán ID
       if (!fileId && /^[A-Za-z0-9-_]{20,}$/.test(s)) fileId = s;
       return { s, isPublish, fileId, gid, resourcekey };
     }
     function buildExportCsvUrl(meta){
-      if (meta.isPublish) {
-        return meta.s.includes('output=csv') ? meta.s : meta.s + (meta.s.includes('?')?'&':'?') + 'output=csv';
-      }
+      if (meta.isPublish) return meta.s.includes('output=csv') ? meta.s : meta.s + (meta.s.includes('?')?'&':'?') + 'output=csv';
       if (!meta.fileId) return meta.s;
       let url = `https://docs.google.com/spreadsheets/d/${meta.fileId}/export?format=csv&gid=${meta.gid}`;
       if (meta.resourcekey) url += `&resourcekey=${meta.resourcekey}`;
@@ -147,7 +212,7 @@
       r.readAsBinaryString(f);
     });
 
-    /* ================== Nạp Google Sheet (CSV -> GViz CSV -> GViz JSONP) ================== */
+    /* ================== Nạp Google Sheet ================== */
     $('#loadSheetBtn').addEventListener('click', ()=> {
       const url = $('#sheetUrl').value.trim(); if(!url) return alert('Vui lòng dán Google Sheet URL.');
       loadFromGoogleSheet(url, true);
@@ -157,29 +222,25 @@
       setStatus('Đang nạp Google Sheet…');
       const meta = parseSheetInput(inputUrl);
 
-      // 1) Thử CSV export
+      // 1) CSV Export
       try{
         await loadCsvFromUrl(buildExportCsvUrl(meta));
         lastSheetUrl = inputUrl;
         if($('#autoReloadChk').checked) startAutoReload(Number($('#reloadSec').value||300));
         setStatus('Đã nạp từ Google Sheet (CSV).');
         return;
-      }catch(e1){
-        console.warn('CSV export thất bại → thử GViz CSV', e1);
-      }
+      }catch(e1){ console.warn('CSV export fail -> GViz CSV', e1); }
 
-      // 2) Thử GViz CSV
+      // 2) GViz CSV
       try{
         await loadCsvFromUrl(buildGvizCsvUrl(meta));
         lastSheetUrl = inputUrl;
         if($('#autoReloadChk').checked) startAutoReload(Number($('#reloadSec').value||300));
         setStatus('Đã nạp từ Google Sheet (GViz CSV).');
         return;
-      }catch(e2){
-        console.warn('GViz CSV thất bại → thử GViz JSONP', e2);
-      }
+      }catch(e2){ console.warn('GViz CSV fail -> GViz JSONP', e2); }
 
-      // 3) Fallback cuối: GViz JSONP (không CORS)
+      // 3) GViz JSONP
       try{
         const {header, body} = await loadViaGvizJson(buildGvizJsonUrl(meta));
         headerRow = header; data = body;
@@ -188,19 +249,17 @@
         if($('#autoReloadChk').checked) startAutoReload(Number($('#reloadSec').value||300));
         setStatus('Đã nạp từ Google Sheet (GViz JSON).');
       }catch(e3){
-        console.error('GViz JSONP thất bại', e3);
+        console.error('GViz JSONP fail', e3);
         setStatus('Không nạp được Google Sheet.');
-        alert('Không tải được dữ liệu từ Google Sheet. Vui lòng kiểm tra quyền chia sẻ / gid đúng tab.\n'
-              + 'Mẹo: dùng File → Publish to the web → CSV để chắc chắn hoạt động.');
+        alert('Lỗi tải dữ liệu. Hãy kiểm tra quyền chia sẻ Public/Anyone with link.');
       }
     }
 
     async function loadCsvFromUrl(url){
-      const u = url + (url.includes('?')?'&':'?') + '_=' + Date.now(); // chống cache
+      const u = url + (url.includes('?')?'&':'?') + '_=' + Date.now(); 
       const resp = await fetch(u, { cache:'no-store', credentials:'omit' });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const text = await resp.text();
-      // Nếu trả về HTML (trang đăng nhập/không đủ quyền) → ném lỗi
       if (/<html/i.test(text)) throw new Error('Got HTML instead of CSV');
       const wb = XLSX.read(text, { type:'string' });
       const ws = wb.Sheets[wb.SheetNames[0]];
@@ -210,18 +269,16 @@
       detectMetricsColumns(); populateUnitFilter(); populateManagerFilter(); renderMarkers(true);
     }
 
-    // GViz JSONP qua <script> để tránh CORS
     function loadViaGvizJson(jsonUrl){
       return new Promise((resolve, reject)=>{
-        if(!jsonUrl) return reject(new Error('Thiếu GViz URL'));
-        // intercept callback mặc định
+        if(!jsonUrl) return reject(new Error('No GViz URL'));
         window.google = window.google || {};
         google.visualization = google.visualization || {};
         const prev = google.visualization.Query && google.visualization.Query.setResponse;
         google.visualization.Query = google.visualization.Query || {};
         google.visualization.Query.setResponse = (resp)=>{
           try{
-            if(!resp || resp.status!=='ok') throw new Error('GViz trả về lỗi');
+            if(!resp || resp.status!=='ok') throw new Error('GViz Error');
             const cols = resp.table?.cols || [];
             const rows = resp.table?.rows || [];
             const header = cols.map(c=>c.label || c.id || '');
@@ -235,19 +292,15 @@
         };
         const script = document.createElement('script');
         script.src = jsonUrl + (jsonUrl.includes('?')?'&':'?') + 'tqx=out:json';
-        script.onerror = ()=>{ cleanup(); reject(new Error('Không load được GViz script')); };
-        function cleanup(){
-          if(script && script.parentNode) script.parentNode.removeChild(script);
-          if(prev) google.visualization.Query.setResponse = prev;
-        }
+        script.onerror = ()=>{ cleanup(); reject(new Error('Script Error')); };
+        function cleanup(){ if(script.parentNode) script.parentNode.removeChild(script); }
         document.head.appendChild(script);
-        setTimeout(()=>{ cleanup(); reject(new Error('GViz timeout')); }, 15000);
       });
     }
 
     function detectMetricsColumns(){
-      const iSL = findHeaderIndex(['Sản lượng','San luong','Sanluong','Sản lượng (SL)','SL']);
-      const iDT = findHeaderIndex(['Doanh thu','Doanhthu','Doanh-thu','Doanh số','Revenue']);
+      const iSL = findHeaderIndex(['Sản lượng','San luong','Sanluong','SL']);
+      const iDT = findHeaderIndex(['Doanh thu','Doanhthu','Doanh số','Revenue']);
       idxSanLuong = iSL >= 0 ? iSL : 12;
       idxDoanhThu = iDT >= 0 ? iDT : 13;
     }
@@ -264,46 +317,33 @@
       stopAutoReload();
       if(!lastSheetUrl) return;
       reloadTimer = setInterval(()=> loadFromGoogleSheet(lastSheetUrl, false), Math.max(5, sec)*1000);
-      setStatus(`Tự động cập nhật mỗi ${Math.max(5, sec)} giây.`);
+      setStatus(`Auto update: ${Math.max(5, sec)}s.`);
     }
     function stopAutoReload(){ if(reloadTimer){ clearInterval(reloadTimer); reloadTimer=null; } }
 
-    /* ================== Dropdown theo Đơn vị (F) & NV (J) ================== */
+    /* ================== Filters ================== */
     function populateUnitFilter(){
-      const sel = $('#unitFilter');
-      const prev = sel.value || 'all';
+      const sel = $('#unitFilter'); const prev = sel.value || 'all';
       sel.innerHTML = '<option value="all">Tất cả</option>';
       const units = new Set();
-      data.forEach(r=>{
-        const u = String(r[5] ?? '').trim(); // cột F
-        if (u) units.add(u);
-      });
-      const list = [...units].sort((a,b)=>a.localeCompare(b,'vi',{sensitivity:'base',numeric:true}));
-      list.forEach(u=>{
+      data.forEach(r=>{ const u = String(r[5] ?? '').trim(); if (u) units.add(u); });
+      [...units].sort().forEach(u=>{
         const opt=document.createElement('option'); opt.value=u; opt.textContent=u; sel.appendChild(opt);
       });
-      sel.disabled = false;
-      if (list.includes(prev)) sel.value = prev;
+      sel.disabled = false; if ([...units].includes(prev)) sel.value = prev;
     }
     function populateManagerFilter(){
-      const sel = $('#managerFilter');
-      const prev = sel.value || 'all';
+      const sel = $('#managerFilter'); const prev = sel.value || 'all';
       sel.innerHTML = '<option value="all">Tất cả</option>';
-      const codeToName = new Map();
-      data.forEach(r=>{
-        const name=r[8], code=r[9]; const c=String(code??'').trim(); if(!c) return;
-        if(!codeToName.has(c)) codeToName.set(c, String(name??'').trim());
+      const mapN = new Map();
+      data.forEach(r=>{ const c=String(r[9]??'').trim(); if(c && !mapN.has(c)) mapN.set(c, String(r[8]??'').trim()); });
+      [...mapN.entries()].sort().forEach(([code,name])=>{
+        const opt=document.createElement('option'); opt.value=code; opt.textContent=name?`${name} (${code})`:code; sel.appendChild(opt);
       });
-      Array.from(codeToName.entries())
-        .sort((a,b)=>(a[1]||a[0]).localeCompare(b[1]||b[0],'vi',{sensitivity:'base'}))
-        .forEach(([code,name])=>{
-          const opt=document.createElement('option'); opt.value=code; opt.textContent=name?`${name} (${code})`:code; sel.appendChild(opt);
-        });
-      sel.disabled=false;
-      if ([...codeToName.keys()].includes(prev)) sel.value = prev;
+      sel.disabled=false; if ([...mapN.keys()].includes(prev)) sel.value = prev;
     }
 
-    /* ================== Lọc & vẽ marker ================== */
+    /* ================== Render Map ================== */
     function renderMarkers(fit=false){
       clearMarkers();
       const typeVal = $('#typeFilter').value;
@@ -320,33 +360,38 @@
               eload=row[10], color=row[11], sanLuong=row[idxSanLuong], doanhThu=row[idxDoanhThu];
 
         if(isNaN(lat)||isNaN(lng)) return;
-        if(typeVal!=='all' && String(type)!==typeVal) return;
+
+        // Filter Logic
+        if(typeVal!=='all'){
+           const tLower = String(type||'').toLowerCase();
+           if (typeVal === 'Gara ô tô') {
+               if (!tLower.includes('gara')) return;
+           } else {
+               if (String(type)!==typeVal) return;
+           }
+        }
         if(unitVal!=='all' && String(managerUnit??'').trim()!==unitVal) return;
         if(mgrVal!=='all' && String(managerCode??'').trim()!==mgrVal) return;
-
         if(term){
-          const hay=[name,code,eload,address,managerUnit,type,ward,managerName,managerCode,color,sanLuong,doanhThu]
-            .map(v=>normalize(v)).join('|');
+          const hay=[name,code,address,type,managerName,managerCode].map(v=>normalize(v)).join('|');
           if(!hay.includes(term)) return;
         }
 
-        const marker = L.marker([lat,lng],{icon:getStoreIconByColor(color)}).addTo(markerLayer);
+        // Tạo Marker với logic màu mới
+        const marker = L.marker([lat,lng],{ icon: getStoreIcon(type, color) }).addTo(markerLayer);
+        
         marker.bindTooltip(String(name||'Điểm bán'), {
-          permanent: !!labelsOn, direction: labelsOn ? 'right' : 'top',
-          offset: labelsOn ? [10,0] : [0,-10], opacity: 0.9, sticky: !labelsOn
+          permanent: !!labelsOn, direction: 'top', offset: [0,-40], className: 'leaflet-tooltip'
         });
         marker.bindPopup(`
-          <h3 style="margin:0 0 6px 0;">${name??''}</h3>
-          <p style="margin:0;"><b>Mã điểm bán:</b> ${code??''}</p>
-          <p style="margin:0;"><b>Số Eload:</b> ${eload??''}</p>
-          <p style="margin:0;"><b>Địa chỉ:</b> ${address??''}</p>
-          <p style="margin:0;"><b>Đơn vị quản lý:</b> ${managerUnit??''}</p>
-          <p style="margin:0;"><b>Loại điểm bán:</b> ${type??''}</p>
-          <p style="margin:0;"><b>Phường xã:</b> ${ward??''}</p>
-          <p style="margin:0;"><b>Nhân viên quản lý:</b> ${managerName??''} ${managerCode?`(${managerCode})`:''}</p>
-          <p style="margin:0;"><b>Sản lượng:</b> ${prettyNumber(sanLuong)}</p>
-          <p style="margin:0;"><b>Doanh thu:</b> ${prettyCurrency(doanhThu)}</p>
-         
+          <h3 style="margin:0 0 6px 0; color:#1976d2">${name??''}</h3>
+          <p><b>Mã:</b> ${code??''} | <b>Eload:</b> ${eload??''}</p>
+          <p><b>Loại:</b> ${type??''}</p>
+          <p><b>ĐC:</b> ${address??''}</p>
+          <p><b>NVQL:</b> ${managerName??''} (${managerCode??''})</p>
+          <hr style="border:0;border-top:1px solid #eee;margin:5px 0">
+          <p><b>Sản lượng:</b> ${prettyNumber(sanLuong)}</p>
+          <p><b>Doanh thu:</b> ${prettyCurrency(doanhThu)}</p>
         `);
         bounds.push([lat,lng]);
       });
@@ -357,20 +402,16 @@
 
     function clearMarkers(){ if(markerLayer){ map.removeLayer(markerLayer); markerLayer=null; } }
 
-    // Tìm kiếm / lọc / toggle nhãn
     $('#typeFilter').addEventListener('change', ()=>renderMarkers());
     $('#unitFilter').addEventListener('change', ()=>renderMarkers());
     $('#managerFilter').addEventListener('change', ()=>renderMarkers());
-    $('#searchInput').addEventListener('input', debounce(()=>renderMarkers(),150));
-    $('#clearSearch').addEventListener('click', ()=>{ const el=$('#searchInput'); if(el.value){ el.value=''; renderMarkers(); } el.focus(); });
-    const toggleBtn = $('#toggleLabelsBtn');
-    toggleBtn.addEventListener('click', ()=>{
-      labelsOn = !labelsOn; toggleBtn.setAttribute('aria-pressed', String(labelsOn));
-      toggleBtn.textContent = labelsOn ? 'Ẩn tên điểm bán' : 'Hiển thị tên điểm bán';
-      renderMarkers();
+    $('#searchInput').addEventListener('input', debounce(()=>renderMarkers(),200));
+    $('#clearSearch').addEventListener('click', ()=>{ $('#searchInput').value=''; renderMarkers(); });
+    $('#toggleLabelsBtn').addEventListener('click', function(){
+      labelsOn = !labelsOn; this.textContent = labelsOn ? 'Ẩn tên' : 'Hiện tên'; renderMarkers();
     });
 
-    /* ================== Tự nạp sheet mặc định ================== */
+    /* ================== Init ================== */
     window.addEventListener('DOMContentLoaded', ()=>{
       $('#sheetUrl').value = DEFAULT_SHEET_URL;
       loadFromGoogleSheet(DEFAULT_SHEET_URL, true);
