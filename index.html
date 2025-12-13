@@ -157,12 +157,11 @@
       return L.divIcon({className:'',html:`<div class="marker-store ${cls}"><span class="material-symbols-rounded">storefront</span></div>`,iconSize:[34,42],iconAnchor:[17,41],popupAnchor:[0,-36]});
     }
 
-    /* ================== Tiện ích (CẬP NHẬT ĐỊNH DẠNG SỐ) ================== */
+    /* ================== Tiện ích (Sử dụng định dạng Việt Nam) ================== */
     const $ = sel => document.querySelector(sel);
     function setStatus(msg){ $('#status').textContent = msg || ''; }
     function normalize(s){ return String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(); }
     
-    // NEW: Hàm chuẩn hóa chuỗi số theo định dạng Việt Nam trước khi chuyển sang Number
     function parseVnNumber(v) {
         if (v === '' || v === null) return NaN;
         let s = String(v).trim();
@@ -170,17 +169,13 @@
         s = s.replace(/\./g, '');
         // 2. Thay dấu phẩy (dấu thập phân trong VN) bằng dấu chấm (dấu thập phân chuẩn JS)
         s = s.replace(/,/g, '.');
-        // 3. Loại bỏ ký tự không phải số hoặc dấu thập phân/âm và chuyển thành số
-        // Ta chỉ lấy phần số và dấu thập phân/âm hợp lệ
         return Number(s.replace(/[^\d.-]/g, ''));
     }
 
-    // CẬP NHẬT: Sử dụng parseVnNumber và Intl.NumberFormat để đảm bảo định dạng Việt Nam (dấu chấm phân cách nghìn)
     function prettyNumber(v){ 
       const n = parseVnNumber(v);
       if(isNaN(n)) return String(v??'');
 
-      // Định dạng số nguyên, sử dụng locale 'vi-VN'
       const formatter = new Intl.NumberFormat('vi-VN', {
           minimumFractionDigits: 0,
           maximumFractionDigits: 0
@@ -188,12 +183,10 @@
       return formatter.format(n);
     }
     
-    // CẬP NHẬT: Sử dụng parseVnNumber và Intl.NumberFormat cho tiền tệ
     function prettyCurrency(v){ 
       const n = parseVnNumber(v);
       if(isNaN(n)) return String(v??'');
 
-      // Định dạng số nguyên, sử dụng locale 'vi-VN' và thêm đơn vị tiền tệ
       const formatter = new Intl.NumberFormat('vi-VN', {
           minimumFractionDigits: 0,
           maximumFractionDigits: 0
@@ -443,6 +436,8 @@
           if(!hay.includes(term)) return;
         }
 
+        const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`; // NEW: Link dẫn đường
+
         // Gọi hàm getStoreIconByType và truyền type (row[6])
         const marker = L.marker([lat,lng],{icon:getStoreIconByType(type)}).addTo(markerLayer);
         marker.bindTooltip(String(name||'Điểm bán'), {
@@ -460,6 +455,10 @@
           <p style="margin:0;"><b>Nhân viên quản lý:</b> ${managerName??''} ${managerCode?`(${managerCode})`:''}</p>
           <p style="margin:0;"><b>Sản lượng:</b> ${prettyNumber(sanLuong)}</p>
           <p style="margin:0;"><b>Doanh thu:</b> ${prettyCurrency(doanhThu)}</p>
+          <hr style="margin: 8px 0; border-top: 1px solid #eee;">
+          <a href="${directionsUrl}" target="_blank" style="display: block; text-align: center; background-color: #1e88e5; color: white; padding: 5px 10px; text-decoration: none; border-radius: 4px; font-weight: bold;">
+            Dẫn đường đến điểm bán
+          </a>
          
         `);
         bounds.push([lat,lng]);
